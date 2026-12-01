@@ -278,8 +278,10 @@ class EngineWrapper:
         self.print_stats()
         if best_move.resigned and len(board.move_stack) >= 2:
             li.resign(game.id)
-        else:
-            li.make_move(game.id, best_move)
+        elif not li.make_move(game.id, best_move):
+            # The move never reached lichess. Do not raise: the game loop must stay alive and
+            # wait for the next game state instead of tearing the whole game down.
+            logger.warning(f"Move for game {game.id} was not delivered, waiting for the next state.")
 
     def add_go_commands(self, time_limit: chess.engine.Limit) -> chess.engine.Limit:
         """Add extra commands to send to the engine. For example, to search for 1000 nodes or up to depth 10."""
@@ -744,12 +746,23 @@ def move_time(board: chess.Board,
 
 def uses_bullet_clock(game: model.Game, engine_cfg: Configuration) -> bool:
     """
-    Whether this game should use the adaptive bullet clock allocator.
+    Whether this game should use the adaptive clock allocator.
 
-    Every bullet game is covered, including the variant arenas. Blitz, correspondence and
-    games without a clock keep their previous behaviour.
+    Bullet and the fast blitz controls listed in `fast_time_controls` are covered, including
+    the variant arenas. The engine keeps thinking in proportion to the clock it sees and
+    knows nothing about the network delay, so on a short clock it burns time it cannot
+    afford: 3+0 games were lost on time exactly this way. Longer controls and
+    correspondence keep the engine's own management.
     """
-    return bool(engine_cfg.bullet_adaptive) and getattr(game, "speed", None) == "bullet"
+    if not engine_cfg.bullet_adaptive:
+        return False
+    if getattr(game, "speed", None) == "bullet":
+        return True
+    controls = engine_cfg.fast_time_controls or []
+    if not isinstance(controls, list):
+        return False
+    control = f"{int(to_seconds(game.clock_initial))}+{int(to_seconds(game.clock_increment))}"
+    return control in controls
 
 
 def bullet_clock_time(board: chess.Board,
@@ -786,7 +799,10 @@ def bullet_clock_time(board: chess.Board,
     reserve = msec(engine_cfg.bullet_time_reserve)
 
     horizon = int(engine_cfg.bullet_horizon)
-    if game.variant_name not in BULLET_VARIANTS:
+    if getattr(game, "speed", None) != "bullet":
+        # Fast blitz: fewer moves per game than bullet, so a shorter horizon is still safe.
+        horizon = int(engine_cfg.fast_time_horizon or horizon)
+    elif game.variant_name not in BULLET_VARIANTS:
         horizon = int(engine_cfg.bullet_variant_horizon or horizon)
 
     # The reserve only takes a slice of a small clock, so a long game degrades smoothly instead of stopping dead.

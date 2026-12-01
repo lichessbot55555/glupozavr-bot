@@ -164,12 +164,12 @@ class Lichess:
 
     @backoff.on_exception(backoff.constant,
                           (RemoteDisconnected, RequestsConnectionError, HTTPError, ReadTimeout),
-                          max_time=60,
-                          interval=0.1,
+                          max_time=8,
+                          interval=0.2,
                           giveup=is_final,
                           on_backoff=backoff_handler,
-                          backoff_log_level=logging.DEBUG,
-                          giveup_log_level=logging.DEBUG)
+                          backoff_log_level=logging.INFO,
+                          giveup_log_level=logging.INFO)
     def api_get(self, endpoint_name: str, *template_args: str,
                 params: dict[str, str] | None = None,
                 stream: bool = False, timeout: int = 2) -> requests.Response:
@@ -240,12 +240,12 @@ class Lichess:
 
     @backoff.on_exception(backoff.constant,
                           (RemoteDisconnected, RequestsConnectionError, HTTPError, ReadTimeout),
-                          max_time=60,
-                          interval=0.1,
+                          max_time=4,
+                          interval=0.2,
                           giveup=is_final,
                           on_backoff=backoff_handler,
-                          backoff_log_level=logging.DEBUG,
-                          giveup_log_level=logging.DEBUG)
+                          backoff_log_level=logging.INFO,
+                          giveup_log_level=logging.INFO)
     def api_post(self,
                  endpoint_name: str,
                  *template_args: str,
@@ -269,7 +269,10 @@ class Lichess:
         logging.getLogger("backoff").setLevel(self.logging_level)
         path_template = self.get_path_template(endpoint_name)
         url = urljoin(self.baseUrl, path_template.format(*template_args))
-        response = self.session.post(url, data=data, headers=headers, params=params, json=payload, timeout=2)
+        # A move is time critical: the clock runs while the request is in flight.
+        timeout = 1.5 if endpoint_name == "move" else 2
+        response = self.session.post(url, data=data, headers=headers, params=params, json=payload,
+                                     timeout=timeout)
         # Lichess returns UTF-8 JSON, but some error responses omit a charset.
         # Without this, requests may decode localized messages as ISO-8859-1.
         response.encoding = "utf-8"
@@ -359,15 +362,25 @@ class Lichess:
         """Upgrade the account to a BOT account."""
         self.api_post("upgrade")
 
-    def make_move(self, game_id: str, move: chess.engine.PlayResult) -> None:
+    def make_move(self, game_id: str, move: chess.engine.PlayResult) -> bool:
         """
         Make a move.
 
+        A failed move must not take the whole game down: the clock keeps running and the
+        position is lost anyway, so the caller is told whether the move went through and the
+        game loop simply waits for the next state instead of dying on the exception.
+
         :param game_id: The id of the game.
         :param move: The move to make.
+        :return: Whether lichess accepted the move.
         """
-        self.api_post("move", game_id, str(move.move),
-                      params={"offeringDraw": str(move.draw_offered).lower()})
+        try:
+            self.api_post("move", game_id, str(move.move),
+                          params={"offeringDraw": str(move.draw_offered).lower()})
+        except (HTTPError, ReadTimeout, RemoteDisconnected, RequestsConnectionError, OSError) as error:
+            logger.warning(f"Could not send move {move.move} for game {game_id}: {error}")
+            return False
+        return True
 
     def accept_takeback(self, game_id: str, accept: bool) -> bool:
         """Answer an opponent's move takeback request."""

@@ -19,6 +19,8 @@ engine:                            # Engine settings.
   bullet_max_move_time: 1000        # Per-move ceiling in ms for the adaptive bullet clock.
   bullet_horizon: 40                # Spend about 1/bullet_horizon of the remaining clock on every move.
   bullet_variant_horizon: 32        # Same, for the variant arenas, where games are much shorter.
+  fast_time_controls: []            # Blitz controls that also use the adaptive clock, e.g. ["180+0"].
+  fast_time_horizon: 40             # Horizon for those controls.
   bullet_time_reserve: 1500         # Clock reserve in ms for standard 30+0 games.
   bullet_move_overhead:             # Network time per bullet move in ms. Empty means move_overhead.
   bullet_ponder: false              # Think on the opponent's time in standard 30+0 games.

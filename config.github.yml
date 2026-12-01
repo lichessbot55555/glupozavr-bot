@@ -38,6 +38,12 @@ engine:
   bullet_max_move_time: 900
   bullet_time_reserve: 2000
   bullet_move_overhead: 300
+  # The adaptive clock also covers these controls, e.g. the 3+0 tournament games.
+  fast_time_controls:
+    - "180+0"
+    - "180+2"
+    - "60+0"
+  fast_time_horizon: 40         # spend ~1/40 of the remaining clock per move here
   bullet_ponder: false
   # Runner networking is slow, so the bot starts playing fast moves earlier.
   low_time_threshold: 8000
