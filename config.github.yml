@@ -56,10 +56,9 @@ engine:
   ponder: false
 
   polyglot:
-    # The gm2001 book is 25 years old and drags the bot into the Najdorf attack it cannot
-    # hold: the lost 3+0 games all followed it to Bg5/Qh4/Bxh6. Stockfish plays the opening
-    # better on its own, so the book is only kept for the variant lines below.
-    enabled: false
+    # The book is trimmed with tools/prune_book.py: the Najdorf line that led to Bg5/Qh4/Bxh6
+    # is removed, because the bot could not hold that attack. Everything else is kept.
+    enabled: true
     book:
       standard:
         - "./engines/gm2001.bin"
